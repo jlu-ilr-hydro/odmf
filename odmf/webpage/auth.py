@@ -229,6 +229,7 @@ class Users(collections.UserDict):
     def logout(self):
         cherrypy.request.login = None
         cherrypy.session[conf.session_key] = None
+        cherrypy.session.delete()
         cherrypy.lib.sessions.expire()
 
 
