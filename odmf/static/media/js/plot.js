@@ -139,6 +139,66 @@ function set_content_tree_handlers() {
 
 }
 
+const lineAttributeRequests = new Map()
+let lineValueTypesRequest
+
+function get_line_attributes(line) {
+	let key = `${line.valuetype}:${line.site}`
+	if (!lineAttributeRequests.has(key)) {
+		let request = $.getJSON(odmf_ref('/dataset/attributes'), {
+			valuetype: line.valuetype,
+			site: line.site,
+			onlyaccess: true,
+		})
+		lineAttributeRequests.set(key, request)
+		request.fail((jqxhr, textStatus, errorThrown) => {
+			lineAttributeRequests.delete(key)
+			seterror(jqxhr, textStatus, errorThrown)
+		})
+	}
+	return lineAttributeRequests.get(key)
+}
+
+function get_line_value_types() {
+	if (!lineValueTypesRequest) {
+		lineValueTypesRequest = $.getJSON(odmf_ref('/valuetype/json'))
+		lineValueTypesRequest.fail((jqxhr, textStatus, errorThrown) => {
+			lineValueTypesRequest = null
+			seterror(jqxhr, textStatus, errorThrown)
+		})
+	}
+	return lineValueTypesRequest
+}
+
+function update_line_display_name(line, update) {
+	$.when(get_line_attributes(line), get_line_value_types()).done((attributes, valueTypes) => {
+		update(line_display_name(line, attributes[0], valueTypes[0]))
+	})
+}
+
+function line_display_name(line, attributes, valueTypes) {
+	let name = (line.name || '').trim()
+	if (name) {
+		return name
+	}
+
+	let valuetypeList = valueTypes || (attributes && attributes.valuetype)
+	let valuetype = valuetypeList && valuetypeList.find(item => String(item.id) === String(line.valuetype))
+	name = `${valuetype ? valuetype.name : line.valuetype} at #${line.site}`
+	let level = Number(line.level)
+	if (line.level !== null && line.level !== undefined && String(line.level).trim() !== '' && Number.isFinite(level)) {
+		name += `(${level} m)`
+	}
+	if (line.instrument) {
+		let instrument = attributes && attributes.source.find(item => String(item.id) === String(line.instrument))
+		name += ` using ${instrument ? instrument.name : line.instrument}`
+	}
+	if (window.plot.aggregate) {
+		name += ` (${line.aggregatefunction || 'mean'}/${window.plot.aggregate})`
+	}
+	return name
+}
+
 class Plot {
 	constructor() {
 		let saved_plot = JSON.parse(localStorage.getItem('plot'))
@@ -285,13 +345,20 @@ class Plot {
 			let obj = $(txt);
 			let line_template = $('#line-template').html()
 			subplot.lines.forEach((line, lineindex) => {
-				let line_html = line_template.replace(/§sp_pos§/g, index).replace(/§i§/g, lineindex).replace(/§linename§/g, line.name)
+				let line_name = $('<span>').addClass('line-name').text(line_display_name(line))
+				let line_html = line_template.replace(/§sp_pos§/g, index).replace(/§i§/g, lineindex).replace(/§linename§/g, line_name.prop('outerHTML'))
 				for (let k in line) {
 					line_html = line_html.replace('§' + k + '§', line[k])
 				}
 				let ul = obj.find('#line-list');
 				let nl = ul.find('.newline')
-				nl.before(line_html);
+				let line_element = $(line_html)
+				nl.before(line_element);
+				if (!(line.name || '').trim()) {
+					update_line_display_name(line, name => {
+						line_element.find('.line-name').text(name)
+					})
+				}
 			})
 			$('#ct-new-subplot').before(obj);
 		})
@@ -353,28 +420,8 @@ class Plot {
 }
 
 function line_from_dialog() {
-	let get_name_from_line_dialog = function () {
-		let name = $('#nl-name').val();
-		if (!name) {
-			name = $('#nl-value option:selected').text() + ' at #' + $('#nl-site').val()
-			let level = $('#nl-level').val();
-			if (level) {
-				name += '(' + level + ' m)'
-			}
-			let instrument = $('#nl-instrument option:selected').text()
-			if (instrument) {
-				name += ' using ' + instrument;
-			}
-			let aggregatefunction = $('#nl-aggregation').val();
-			if (aggregatefunction) {
-				name += '(' + aggregatefunction + ')'
-			}
-		}
-		return name;
-	}
-
 	return {
-		name: get_name_from_line_dialog(),
+		name: ($('#nl-name').val() || '').trim(),
 		valuetype: parseInt($('#nl-value').val()),
 		site: parseInt($('#nl-site').val()),
 		instrument: parseInt($('#nl-instrument').val()),
@@ -518,7 +565,18 @@ function makeExportDialog() {
 	$('.timeindex_from_line').remove()
 	$('#export-method').append(
 		get_all_lines().map(
-			(line, index) => $(`<option value="${index}" class="timeindex_from_line">Timesteps from ${line.name}</option>`)
+			(line, index) => {
+				let option = $('<option>')
+					.val(index)
+					.addClass('timeindex_from_line')
+					.text(`Timesteps from ${line_display_name(line)}`)
+				if (!(line.name || '').trim()) {
+					update_line_display_name(line, name => {
+						option.text(`Timesteps from ${name}`)
+					})
+				}
+				return option
+			}
 		)
 	)
 	$('#export-plot').val(JSON.stringify(window.plot))

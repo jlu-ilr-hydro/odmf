@@ -90,3 +90,39 @@ def test_plot_extracts_series_across_autumn_time_shift(timeseries, record):
     assert data.index[0] == expected
     assert data.iloc[0] == record.value
     assert pd.Timestamp(figure.data[0].x[0]) == expected
+
+
+def test_plot_with_no_matching_datasets_returns_empty_line(timeseries):
+    plot = make_plot(
+        datetime.datetime(2035, 1, 1),
+        datetime.datetime(2035, 1, 2),
+    )
+    line = plot.subplots[0].lines[0]
+
+    data = line.load(*plot.get_time_span())
+    figure = _make_figure(plot)
+
+    assert data.empty
+    assert not isinstance(data.index, pd.DatetimeIndex)
+    assert len(figure.data) == 1
+    assert len(figure.data[0].x) == 0
+
+
+def test_empty_line_name_is_generated_dynamically_and_not_serialized(monkeypatch):
+    plot = make_plot(datetime.datetime(2021, 5, 10), datetime.datetime(2021, 5, 11))
+    line = plot.subplots[0].lines[0]
+    line.name = ''
+    generated_names = iter(('first generated name', 'updated generated name'))
+    monkeypatch.setattr(line, 'generate_name', lambda: next(generated_names))
+
+    assert line.display_name == 'first generated name'
+    assert line.__jdict__()['name'] == ''
+    assert line.display_name == 'updated generated name'
+
+
+def test_explicit_line_name_is_used_for_display_and_serialization():
+    plot = make_plot(datetime.datetime(2021, 5, 10), datetime.datetime(2021, 5, 11))
+    line = plot.subplots[0].lines[0]
+
+    assert line.display_name == 'test line'
+    assert line.__jdict__()['name'] == 'test line'

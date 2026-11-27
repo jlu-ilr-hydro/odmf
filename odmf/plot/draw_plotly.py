@@ -21,7 +21,7 @@ def _draw_line(line: Line, start, end) -> go.Scatter:
             'color': line.color,
             'line': {'color': '#000000', 'width': 1}
         }
-        return go.Bar(x=data.index, y=data, marker=marker, name=line.name)
+        return go.Bar(x=data.index, y=data, marker=marker, name=line.display_name)
     elif line.linestyle:
         mode = 'lines'
         dash_dict = {'-': 'solid', ':': 'dot', '.': 'dot', '--': 'dash', '-.': 'dashdot'}
@@ -36,7 +36,7 @@ def _draw_line(line: Line, start, end) -> go.Scatter:
 
         marker = {'color': line.color, 'symbol': symbol}
 
-    return go.Scatter(x=data.index, y=data, mode=mode, line=linestyle, marker=marker, name=line.name, connectgaps=False)
+    return go.Scatter(x=data.index, y=data, mode=mode, line=linestyle, marker=marker, name=line.display_name, connectgaps=False)
 
 
 def _make_figure(plot: Plot) -> go.Figure:

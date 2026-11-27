@@ -21,7 +21,7 @@ def _draw_series(data, ax: Axes, line: Line):
     # Do the plot
     style = dict(color=line.color or 'k',
                  linestyle=line.linestyle, marker=line.marker, linewidth=line.linewidth)
-    data.plot.line(**style, ax=ax, label=line.name)
+    data.plot.line(**style, ax=ax, label=line.display_name)
 
 
 def _draw_subplot(subplot: Subplot, ax: Axes, start: datetime.datetime, end: datetime.datetime, showlegend=True):

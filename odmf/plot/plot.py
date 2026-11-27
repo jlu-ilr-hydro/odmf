@@ -57,13 +57,17 @@ class Line:
         self.level = level
         self.transformation = transformation
         self.aggregatefunction = aggregatefunction
-        self.name = name or self.generate_name()
+        self.name = name.strip() if name else ''
         if not (linestyle or marker):
             raise NoDataError('Lines need either a linestyle or a marker for the creation')
 
     @property
     def plot(self):
         return self.subplot.plot
+
+    @property
+    def display_name(self):
+        return self.name or self.generate_name()
 
     def generate_name(self):
         """
@@ -120,16 +124,17 @@ class Line:
             datasets = self.getdatasets(session)
             if datasets:
                 group = db.DatasetGroup([ds.id for ds in datasets], start, end)
-                series = group.asseries(session, self.name)
-                # Convert the dataset series timezone to the plot's timezone
-                series.index = series.index.tz_convert(self.plot.timezone)
+                series = group.asseries(session, self.display_name)
             else:
                 series = pd.Series([])
 
+            if isinstance(series.index, pd.DatetimeIndex) and series.index.tz is not None:
+                series.index = series.index.tz_convert(self.plot.timezone)
+
         if self.subplot.plot.aggregate and not series.empty:
-            if self.subplot.plot.aggregate == 'decade':
-                from ..tools.exportdatasets import DecadeMonthStart
-                sampler = series.resample(DecadeMonthStart())
+            if self.subplot.plot.aggregate == 'DEKAD':
+                from ..tools.exportdatasets import Dekad
+                sampler = series.resample(Dekad())
             else:
                 sampler = series.resample(self.subplot.plot.aggregate)
             series = sampler.aggregate(self.aggregatefunction or 'mean')
@@ -171,7 +176,7 @@ class Line:
         """
         Returns a string representation
         """
-        return self.name
+        return self.display_name
 
     def __repr__(self):
         return f"plot.Line({self.valuetypeid}@#{self.siteid},'{self.color}{self.linestyle}{self.marker}')"
