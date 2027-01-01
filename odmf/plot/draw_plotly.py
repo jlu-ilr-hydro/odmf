@@ -7,6 +7,7 @@ import pandas as pd
 from plotly.subplots import make_subplots
 import plotly.graph_objects as go
 from datetime import datetime
+from pathlib import Path
 from . import Plot, Line
 
 
@@ -83,10 +84,24 @@ def _make_figure(plot: Plot) -> go.Figure:
     return fig
 
 
+def _chrome_missing() -> bool:
+    """Use the same browser discovery as Kaleido 1."""
+    try:
+        from choreographer.browsers import Chromium
+    except ImportError:
+        return False  # Older Kaleido versions bundle their own browser.
+    browser = Chromium.find_browser(skip_local=False)
+    return not browser or not Path(browser).is_file()
+
+
 def to_image(plot: Plot, format: str) -> bytes:
     """
     Draws the plot and returns a byte string containing the image
     """
+    # Choose the backend before loading the datasets to avoid querying them twice.
+    if format in ('png', 'svg', 'pdf') and _chrome_missing():
+        from . import draw_mpl
+        return draw_mpl.to_image(plot, format)
     fig = _make_figure(plot)
     return fig.to_image(format=format)
 
